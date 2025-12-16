@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "postgresql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+/* === NUCLEO === */
+model Empresa {
+  id            String             @id @default(cuid())
+  nombre        String
+  codigo        String             @unique
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  extintores    Extintor[]
+  usuarioRoles  UsuarioRol[]
+  codigos       CodigoTrabajador[] @relation("EmpresasPorCodigo") // N:M
+}
+
+model Usuario {
+  email             String                @id
+  nombre            String?
+  password          String?
+  createdAt         DateTime              @default(now())
+
+  roles             UsuarioRol[]
+  inspeccionesAutor Inspeccion[]          @relation("UsuarioToInspeccion")
+  codigosAsignados  CodigoTrabajador[]    @relation("UsuarioToCodigo")
+  blogs             Blog[]                @relation("UsuarioToBlog")
+
+  // productos creados en la tienda
+  productos         Producto[]            @relation("UsuarioToProducto")
+}
+
+model Rol {
+  id        String               @id @default(cuid())
+  nombre    String               @unique
+  admin     Boolean              @default(false)
+  empresa   Boolean              @default(false)
+  taller    Boolean              @default(false)
+  campo     Boolean              @default(false)
+  control   Boolean              @default(false)
+
+  usuarios  UsuarioRol[]
+  codigos   CodigoTrabajador[]
+}
+
+model UsuarioRol {
+  id            String    @id @default(cuid())
+  usuarioEmail  String
+  rolId         String
+  empresaId     String?
+
+  usuario       Usuario   @relation(fields: [usuarioEmail], references: [email])
+  rol           Rol       @relation(fields: [rolId], references: [id])
+  empresa       Empresa?  @relation(fields: [empresaId], references: [id])
+
+  @@unique([usuarioEmail, rolId, empresaId])
+  @@index([usuarioEmail])
+  @@index([rolId])
+  @@index([empresaId])
+}
+
+/* === EXTINTORES === */
+model Extintor {
+  id             String         @id            // lo defines tú (coincide con front)
+  qr             String         @unique
+  empresaId      String
+  tipo           String
+  agente         String
+  capacidad      String
+  clase          String
+  ubicacion      String
+  estado         String
+  proxInspeccion DateTime?
+
+  empresa        Empresa        @relation(fields: [empresaId], references: [id])
+  inspecciones   Inspeccion[]
+
+  @@index([empresaId])
+}
+
+/* === INSPECCIONES === */
+enum TipoInspeccion {
+  TALLER
+  CAMPO
+}
+
+model Inspeccion {
+  id          String           @id @default(cuid())
+  extintorId  String
+  tipo        TipoInspeccion
+  fecha       DateTime
+  lugar       String
+  estado      String
+  autorEmail  String?
+
+  extintor    Extintor         @relation(fields: [extintorId], references: [id])
+  autor       Usuario?         @relation("UsuarioToInspeccion", fields: [autorEmail], references: [email])
+  respuestas  Respuesta[]
+
+  @@index([extintorId])
+  @@index([fecha])
+}
+
+/* === PROCESOS === */
+enum ProcesoTipo {
+  TALLER
+  CAMPO
+}
+
+model Proceso {
+  id        String      @id @default(cuid())
+  tipo      ProcesoTipo
+  key       String
+  label     String
+  orden     Int         @default(0)
+  activo    Boolean     @default(true)
+
+  respuestas Respuesta[]
+
+  @@unique([tipo, key], name: "tipo_key")
+  @@index([tipo, orden])
+}
+
+/* === RESPUESTAS === */
+enum ResultadoYN {
+  si
+  no
+  na
+}
+
+model Respuesta {
+  id           String        @id @default(cuid())
+  inspeccionId String
+  procesoId    String
+  resultado    ResultadoYN?
+  observacion  String?
+  fotoUrl      String?
+
+  inspeccion   Inspeccion    @relation(fields: [inspeccionId], references: [id], onDelete: Cascade)
+  proceso      Proceso       @relation(fields: [procesoId], references: [id], onDelete: Cascade)
+
+  @@unique([inspeccionId, procesoId])
+  @@index([inspeccionId])
+  @@index([procesoId])
+}
+
+/* === CÓDIGOS === */
+model CodigoTrabajador {
+  codigo        String        @id
+  estado        String        @default("Disponible")
+  rolId         String?
+  asignadoEmail String?
+
+  empresas      Empresa[]     @relation("EmpresasPorCodigo") // N:M
+  rol           Rol?          @relation(fields: [rolId], references: [id])
+  asignado      Usuario?      @relation("UsuarioToCodigo", fields: [asignadoEmail], references: [email])
+
+  createdAt     DateTime      @default(now())
+
+  @@index([rolId])
+  @@index([asignadoEmail])
+}
+
+/* === BLOGS (ACTUALIZADO PARA NUEVO EDITOR) === */
+model Blog {
+  id          String      @id @default(cuid())
+  slug        String      @unique
+  titulo      String
+  categoria   String?
+  readTime    Int         @default(5)
+  resumen     String?     @db.Text
+  coverBase64 String?     @db.Text
+  contentHtml String?     @db.Text      // HTML completo generado por el editor de bloques
+  autorEmail  String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  autor       Usuario?    @relation("UsuarioToBlog", fields: [autorEmail], references: [email])
+  tags        Tag[]
+}
+
+model Tag {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  blogs  Blog[]
+}
+
+/* === PEDIDOS === */
+model Pedido {
+  id        String        @id @default(cuid())
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  nombre    String
+  telefono  String
+  correo    String
+  asunto    String
+  mensaje   String
+
+  total     Int           @default(0)
+  estado    String        @default("Nuevo")
+
+  items     PedidoItem[]
+}
+
+model PedidoItem {
+  id        String   @id @default(cuid())
+  pedidoId  String
+  name      String
+  price     Int      @default(0)
+  quantity  Int      @default(1)
+
+  pedido    Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  @@index([pedidoId])
+}
+
+/* === TIENDA: PRODUCTOS (ACTUALIZADO) === */
+model Producto {
+  id          String    @id @default(cuid())
+  name        String
+  src         String    @db.Text     // imagen principal
+  img2        String?   @db.Text     // imagen opcional 2
+  img3        String?   @db.Text     // imagen opcional 3
+  img4        String?   @db.Text     // imagen opcional 4
+  description String?   @db.Text     // descripción editable
+  price       Int       @default(0)
+  tag         String    @default("Nuevo")
+  type        String?                 // Tipo de producto (Señalización, Equipo, etc.)
+  subcategory String?                 // Subcategoría opcional
+  createdAt   DateTime  @default(now())
+  createdBy   String?
+  autor       Usuario?  @relation("UsuarioToProducto", fields: [createdBy], references: [email])
+
+  @@index([tag])
+}
+
+/* === SUSCRIPCIONES (NUEVO) === */
+model Suscripcion {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}

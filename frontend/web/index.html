@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      rel="icon"
+      type="image/png"
+      href="/src/assets/Logo-con-certificaciones.png"
+    />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Título inicial (se sobrescribe con el script de abajo) -->
+    <title>Fire Systems | Inicio</title>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- Tu app de React -->
+    <script type="module" src="/src/main.jsx"></script>
+
+    <!-- Lógica para poner "Fire Systems | {Módulo}" según la URL -->
+    <script type="module">
+      const BRAND = "Fire Systems"; // Cambia a "Fire Extintores" si quieres
+
+      // Map opcional para nombres "bonitos" por ruta
+      const CUSTOM_TITLES = {
+        "": "Inicio",
+        inicio: "Inicio",
+        home: "Inicio",
+        empresa: "Empresa",
+        nosotros: "Empresa",
+        servicios: "Servicios",
+        sistemas: "Sistemas",
+        productos: "Productos",
+        tienda: "Tienda",
+        resultados: "Resultados",
+        casos: "Resultados",
+        blog: "Blogs",
+        blogs: "Blogs",
+        contacto: "Contacto",
+        login: "Login",
+        register: "Registro",
+        registro: "Registro",
+        panel: "Panel",
+        dashboard: "Dashboard",
+        extintores: "Extintores",
+        extintoreslanding: "Extintores",
+      };
+
+      function normalizeSegment(segment) {
+        if (!segment) return "";
+        return segment.toLowerCase();
+      }
+
+      function capitalizeWords(str) {
+        return str
+          .split(" ")
+          .filter(Boolean)
+          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+          .join(" ");
+      }
+
+      function getModuleFromPath(pathname) {
+        if (!pathname || pathname === "/" || pathname === "/index.html") {
+          return CUSTOM_TITLES[""] || "Inicio";
+        }
+
+        const parts = pathname.split("/").filter(Boolean);
+        const last = normalizeSegment(parts[parts.length - 1]);
+
+        if (CUSTOM_TITLES[last]) return CUSTOM_TITLES[last];
+
+        // Si no está en el mapa, usar el último segmento tal cual
+        return capitalizeWords(last.replace(/-/g, " "));
+      }
+
+      function updateTitle() {
+        const moduleName = getModuleFromPath(window.location.pathname);
+        document.title = `${BRAND} | ${moduleName}`;
+      }
+
+      // Parchear pushState y replaceState para detectar cambios de ruta en SPA
+      const originalPushState = history.pushState;
+      history.pushState = function (...args) {
+        originalPushState.apply(this, args);
+        updateTitle();
+      };
+
+      const originalReplaceState = history.replaceState;
+      history.replaceState = function (...args) {
+        originalReplaceState.apply(this, args);
+        updateTitle();
+      };
+
+      // Cambios con botones atrás/adelante
+      window.addEventListener("popstate", updateTitle);
+
+      // Primera carga
+      updateTitle();
+    </script>
+  </body>
+</html>
